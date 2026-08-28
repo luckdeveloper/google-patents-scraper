@@ -95,9 +95,17 @@ def scrape_patent_to_file(
 
     tmp_path = out_dir / f"{patent_id}.md.tmp"
     final_path = out_dir / f"{patent_id}.md"
-    with open(tmp_path, "w", encoding="utf-8") as fh:
-        fh.write(md)
-    os.replace(tmp_path, final_path)
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            fh.write(md)
+        os.replace(tmp_path, final_path)
+    except BaseException:
+        # 写入或重命名失败时清理残留临时文件,避免留下陈旧 .md.tmp
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     return final_path
 
 
@@ -117,8 +125,13 @@ def main(argv=None) -> int:
             if args.verbose:
                 print(f"OK {pid}")
         except GPError as e:
+            # 已知错误:直接展示消息。
             fails.append((pid, str(e)))
             print(f"FAIL {pid}: {e}")
+        except Exception as e:
+            # 任何非预期失败(磁盘写满、权限、解析 bug 等)也不应中止整批。
+            fails.append((pid, f"{type(e).__name__}: {e}"))
+            print(f"FAIL {pid}: {type(e).__name__}: {e}")
 
     print(f"\nSummary: {ok} succeeded, {len(fails)} failed")
     if args.verbose and fails:
