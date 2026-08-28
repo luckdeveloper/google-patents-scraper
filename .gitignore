@@ -5,3 +5,7 @@ sample.html
 
 # Local tooling config
 .claude/
+
+# Test scratch: batch id list and its generated markdown output
+idlist.txt
+output/

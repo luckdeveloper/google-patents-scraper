@@ -35,6 +35,20 @@ def _render_biblio(data: GPData) -> str:
     return "\n".join(lines)
 
 
+def _render_paragraph(item) -> str:
+    """Render one description paragraph item.
+
+    dict items carry a patent paragraph serial in `num` (e.g. "0002"); render it
+    as a [0002] line followed by the body. Plain strings (un-numbered, e.g. a
+    heading-bundled body) are passed through unchanged.
+    """
+    if isinstance(item, dict):
+        num = item.get("num")
+        body = item.get("text", "")
+        return f"[{num}]\n{body}" if num else body
+    return item
+
+
 def _render_description(data: GPData) -> str:
     if not data.description_sections:
         return "(No description.)"
@@ -44,7 +58,7 @@ def _render_description(data: GPData) -> str:
         text = section.get("text", [])
         if heading:
             parts.append(f"### {heading}")
-        parts.extend(text)
+        parts.extend(_render_paragraph(item) for item in text)
     return "\n".join(parts)
 
 

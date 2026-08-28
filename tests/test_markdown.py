@@ -29,6 +29,26 @@ def test_header():
     assert "## Detailed Description" in md
 
 
+def test_description_renders_paragraph_numbers():
+    """Section text dict items render as a [NNNN] line followed by the body."""
+    p = GPData(
+        id="x", title="", abstract="", claims=[],
+        description_sections=[{
+            "heading": "BACKGROUND",
+            "text": [{"num": "0002", "text": "In storage systems, there is a need."},
+                     {"num": "0003", "text": "As an example, to move file."}],
+        }],
+    )
+    md = render_markdown(p)
+    assert "[0002]" in md
+    assert "In storage systems, there is a need." in md
+    assert "[0003]" in md
+    assert "As an example, to move file." in md
+    # number precedes its body
+    assert md.index("[0002]") < md.index("In storage systems,")
+    assert md.index("[0003]") < md.index("As an example,")
+
+
 def test_table_escapes_pipes():
     assert _escape_cell("a|b") == "a\\|b"
     assert _escape_cell("a\nb") == "a b"

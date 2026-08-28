@@ -55,11 +55,34 @@ def test_claims(data):
     assert data.claims[0].lstrip().startswith("1.")
 
 
+def _description_texts(sec):
+    """Flatten a section's text list (mixed dict/str items) into plain strings."""
+    return [
+        item["text"] if isinstance(item, dict) else item
+        for item in sec.get("text", [])
+    ]
+
+
 def test_description_sections(data):
-    joined = " ".join(" ".join(sec["text"]) for sec in data.description_sections if sec.get("text"))
+    joined = " ".join(
+        " ".join(_description_texts(sec))
+        for sec in data.description_sections if sec.get("text")
+    )
     all_headings = " ".join(s.get("heading", "") for s in data.description_sections)
     assert "TECHNICAL FIELD" in all_headings or "TECHNICAL FIELD" in joined
     assert "BACKGROUND" in all_headings or "BACKGROUND" in joined
+
+
+def test_description_paragraphs_preserve_numbers(data):
+    """Each numbered description paragraph must carry its serial in `num`."""
+    nums = []
+    for sec in data.description_sections:
+        for item in sec.get("text", []):
+            if isinstance(item, dict) and item.get("num"):
+                nums.append(item["num"])
+    assert "0001" in nums            # TECHNICAL FIELD's first paragraph (p-0002)
+    assert "0002" in nums            # BACKGROUND's first paragraph (p-0003)
+    assert "0027" in nums            # last description paragraph (p-0028)
 
 
 def test_cpc_codes_from_fixture(data):

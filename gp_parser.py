@@ -220,7 +220,10 @@ class GpParser:
             else:
                 if current is None:
                     current = {"heading": "", "text": []}
-                current["text"].append(text)
+                # Numbered description paragraphs carry their serial in a `num`
+                # attribute (e.g. 0002); preserve it so renderers can emit [0002].
+                num = child.get("num")
+                current["text"].append({"num": num, "text": text} if num else text)
         if current is not None and (current["text"] or current["heading"]):
             sections.append(current)
         return sections
