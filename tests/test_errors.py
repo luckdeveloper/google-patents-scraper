@@ -7,6 +7,7 @@ from gp_errors import (
     ParseError,
     PatentNotFound,
     FieldMissingError,
+    RenderError,
 )
 
 
@@ -18,6 +19,7 @@ def test_exception_hierarchy():
     assert issubclass(FieldMissingError, ParseError)
     assert issubclass(FetchError, GPError)
     assert issubclass(ParseError, GPError)
+    assert issubclass(RenderError, GPError)
     assert issubclass(GPError, Exception)
 
 
