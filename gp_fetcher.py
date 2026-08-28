@@ -20,6 +20,9 @@ BASE_URL = "https://patents.google.com/patent/{id}/en"
 # 可重试的 HTTP 状态码:限流 / 临时性服务端错误。
 RETRYABLE_STATUSES = {429, 403, 500, 502, 503, 504}
 
+# 单个请求的超时秒数。
+DEFAULT_TIMEOUT = 30
+
 
 class GpFetcher:
     """负责抓取专利页面的客户端,内置限流与重试。"""
@@ -50,13 +53,12 @@ class GpFetcher:
         返回 HTTP 200 的页面文本;否则在重试耗尽后抛出异常。
         """
         url = self.build_url(patent_id)
-        timeout = 30
         last_exc = None
 
-        for attempt in range(self.retries):
+        for attempt in range(self.retries + 1):
             self._sleep_before_request()
             try:
-                resp = self.session.get(url, timeout=timeout)
+                resp = self.session.get(url, timeout=DEFAULT_TIMEOUT)
             except requests.RequestException as exc:
                 last_exc = exc
             else:
@@ -75,9 +77,9 @@ class GpFetcher:
                 )
 
             # 重试之间指数退避。
-            if attempt < self.retries - 1:
+            if attempt < self.retries:
                 time.sleep(self.delay * (2 ** attempt))
 
         raise RetryExhaustedError(
-            f"Failed to fetch {url} after {self.retries} attempt(s): {last_exc}"
+            f"Failed to fetch {url} after {self.retries + 1} attempt(s)"
         ) from last_exc
