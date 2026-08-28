@@ -86,8 +86,10 @@ GPError                          # 基类
 
 策略：
 - **可重试异常**（NetworkRequestError、HTTP 429）：指数退避重试，最多 `--retries`（默认 3）次
-- **不可重试**（HTTP 404、PatentNotFound）：立即失败，清晰报错
+- **不可重试**（HTTP 404、PatentNotFound、InvalidPatentIdError）：立即失败，清晰报错
 - **429/403 反爬**：放慢请求间隔；持续失败则提示用户稍后重试
+- **反爬/无效页识别**：HTTP 200 但无正常专利内容的空壳页（无 `DC.title` 且无 abstract/claims 区）在解析层判定为 `PatentNotFound`，而非字段缺失错误
+- **专利 ID 校验**：输出前校验 `^[A-Za-z]{1,2}\d{6,}[A-Za-z0-9]*$`，不合法则记为失效并报 `InvalidPatentIdError`，杜绝路径遍历
 - **批次容错**：单专利失败不终止批次，记录失败原因，继续下一项；结束输出汇总
 - **原子写入**：先写临时文件，成功后再改名，绝不产生半写 markdown
 

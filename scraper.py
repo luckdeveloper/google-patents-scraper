@@ -5,12 +5,27 @@
 
 import argparse
 import os
+import re
+import sys
 from pathlib import Path
 
-from gp_errors import GPError
+from gp_errors import GPError, InvalidPatentIdError
 from gp_fetcher import GpFetcher
 from gp_markdown import render_markdown
 from gp_parser import GpParser
+
+# 请求间隔与重试次数的共享默认值(供 build_parser 与其它逻辑复用)。
+DEFAULT_DELAY = 0.5
+DEFAULT_RETRIES = 3
+
+# Google Patents 专利 ID:1-2 个字母开头,后接至少 6 位数字,再允许字母数字。
+# 严格限定字符集,天然排除路径分隔符 / 与 \、点号、空白等,杜绝路径遍历。
+_PATENT_ID_RE = re.compile(r"^[A-Za-z]{1,2}\d{6,}[A-Za-z0-9]*$")
+
+
+def is_valid_patent_id(pid: str) -> bool:
+    """专利 ID 是否合法(匹配 Google Patents ID 样式且不含路径元字符)。"""
+    return bool(pid) and bool(_PATENT_ID_RE.match(pid))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -40,14 +55,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--delay",
         type=float,
-        default=0.5,
-        help="每次请求之间秒数(默认 0.5)",
+        default=DEFAULT_DELAY,
+        help=f"每次请求之间秒数(默认 {DEFAULT_DELAY})",
     )
     parser.add_argument(
         "--retries",
         type=int,
-        default=3,
-        help="每个请求的重试次数(默认 3)",
+        default=DEFAULT_RETRIES,
+        help=f"每个请求的重试次数(默认 {DEFAULT_RETRIES})",
     )
     parser.add_argument(
         "-v", "--verbose", action="store_true", help="输出详细进度与失败明细"
@@ -80,6 +95,10 @@ def scrape_patent_to_file(
     若 html 为 None 则通过 fetcher 发起网络抓取;解析器与渲染器均可注入。
     先写入临时文件再 os.replace 重命名,保证原子性。
     """
+    if not is_valid_patent_id(patent_id):
+        # 在任何路径拼接之前校验,确保输出不可能逃逸 out_dir。
+        raise InvalidPatentIdError(f"Invalid patent id: {patent_id!r}")
+
     if html is None:
         if fetcher is None:
             fetcher = GpFetcher()
@@ -114,12 +133,19 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     ids = collect_ids(args.ids, args.list_file)
 
+    if not ids:
+        print("No patent IDs provided", file=sys.stderr)
+        return 1
+
     fetcher = GpFetcher(delay=args.delay, retries=args.retries)
 
     ok = 0
     fails = []
     for pid in ids:
         try:
+            if not is_valid_patent_id(pid):
+                # 不合法的 ID(如路径遍历)单独报告为 FAIL,批次继续。
+                raise InvalidPatentIdError(f"Invalid patent id: {pid!r}")
             scrape_patent_to_file(pid, args.out, fetcher=fetcher)
             ok += 1
             if args.verbose:

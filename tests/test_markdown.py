@@ -48,6 +48,17 @@ def test_optional_rows_conditional():
     md = render_markdown(p)
     assert "| Grant date |" not in md      # no grant_date -> row omitted
     assert "| Priority date |" not in md   # no priority_date -> row omitted
+    assert "| IPC / CPC |" not in md       # no codes -> row omitted
+
+
+def test_ipc_cpc_row_when_codes_exist():
+    p = GPData(id="x", title="t", publication_date="d", abstract="a",
+               ipc_codes=["G06F", "H04L"], cpc_codes=["G06F3/06", "G06F"],
+               claims=[], description_sections=[])
+    md = render_markdown(p)
+    # combined set is sorted: {"C06F","G06F3/06","G06F","H04L"} -> sorted
+    values = ", ".join(sorted(set(p.ipc_codes) | set(p.cpc_codes)))
+    assert f"| IPC / CPC | {values} |" in md
 
 
 def test_empty_fallback_text():

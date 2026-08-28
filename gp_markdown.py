@@ -25,6 +25,10 @@ def _render_biblio(data: GPData) -> str:
     if data.priority_date:
         rows.append(("Priority date", data.priority_date))
 
+    codes = ", ".join(sorted(set(data.ipc_codes) | set(data.cpc_codes)))
+    if codes:
+        rows.append(("IPC / CPC", codes))
+
     lines = ["| Field | Value |", "|---|---|"]
     for label, value in rows:
         lines.append(f"| {_escape_cell(label)} | {_escape_cell(value)} |")

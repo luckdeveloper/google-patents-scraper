@@ -27,6 +27,10 @@ class ParseError(GPError):
     """解析层失败。"""
 
 
+class InvalidPatentIdError(GPError):
+    """专利 ID 不合法(可能用于路径遍历注入,或格式错误)。"""
+
+
 class PatentNotFound(ParseError):
     """请求页有效但未找到对应专利内容(可能被反爬拦截)。"""
 

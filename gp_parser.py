@@ -3,7 +3,7 @@ import re
 
 from bs4 import BeautifulSoup
 
-from gp_errors import FieldMissingError
+from gp_errors import FieldMissingError, PatentNotFound
 
 _SECTION_HEADINGS = {
     "TECHNICAL FIELD",
@@ -36,6 +36,8 @@ class GPData:
     priority_date: str = ""
     abstract: str = ""
     claims: list = field(default_factory=list)
+    ipc_codes: list = field(default_factory=list)
+    cpc_codes: list = field(default_factory=list)
     description_sections: list = field(default_factory=list)
     figures: list = field(default_factory=list)  # intentionally unfilled: forward-compat / optional per spec
 
@@ -46,6 +48,9 @@ class GpParser:
 
     def parse(self, html: str) -> GPData:
         self.soup = BeautifulSoup(html, "lxml")
+        self._assert_patent_page()
+
+        ipc_codes, cpc_codes = self._extract_classifications()
         return GPData(
             id=self.patent_id,
             title=self._extract_title(),
@@ -58,8 +63,43 @@ class GpParser:
             priority_date=self._extract_time_field("priorityDate"),
             abstract=self._extract_abstract(),
             claims=self._extract_claims(),
+            ipc_codes=ipc_codes,
+            cpc_codes=cpc_codes,
             description_sections=self._extract_description_sections(),
         )
+
+    def _assert_patent_page(self) -> None:
+        """识别"非专利页"(反爬拦截 / 无效 ID 返回的空壳 HTML)。
+
+        若页面同时缺少标题元信息、摘要区与权利要求区,可判定并非正常专利页,
+        按设计将其视为 PatentNotFound 而非缺失字段。
+        """
+        has_title = self.soup.select_one('meta[name="DC.title"]')
+        has_abstract = self.soup.select_one("section[itemprop=abstract]")
+        has_claims = self.soup.select_one("section[itemprop=claims]")
+        if not has_title and not has_abstract and not has_claims:
+            raise PatentNotFound(
+                "no patent content found; likely blocked or invalid id"
+            )
+
+    def _extract_classifications(self) -> tuple:
+        """抽取所有分类代码,按 IsCPC 区分 CPC 与 IPC,去重且保持顺序。
+
+        遍历所有 li[itemprop=classifications],每个节点读 span[itemprop=Code],
+        若同一 li 内含 meta[itemprop=IsCPC][content=true] 归入 cpc,否则归入 ipc。
+        """
+        cpc, ipc = [], []
+        for li in self.soup.select("li[itemprop=classifications]"):
+            code_el = li.select_one("span[itemprop=Code]")
+            code = code_el.get_text(strip=True) if code_el else ""
+            if not code:
+                continue
+            bucket = cpc if li.select_one(
+                'meta[itemprop="IsCPC"][content="true"]'
+            ) else ipc
+            if code not in bucket:
+                bucket.append(code)
+        return ipc, cpc
 
     def _extract_title(self) -> str:
         meta = self.soup.select_one('meta[name="DC.title"]')

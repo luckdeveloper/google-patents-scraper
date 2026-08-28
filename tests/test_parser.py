@@ -1,8 +1,21 @@
 import pytest
 from pathlib import Path
+from gp_errors import PatentNotFound
 from gp_parser import GpParser
 
 FIX = Path(__file__).parent / "fixtures" / "US10656857B2.html"
+
+# Unique CPC codes seen in the fixture's Classifications section, first-seen order.
+EXPECTED_CPC_CODES = [
+    "G", "G06", "G06F", "G06F3/00", "G06F3/06", "G06F3/0601", "G06F3/0628",
+    "G06F3/0638", "G06F3/064", "G06F11/00", "G06F11/07", "G06F11/14",
+    "G06F11/1402", "G06F11/1415", "G06F11/1435", "G06F16/00", "G06F16/10",
+    "G06F16/13", "G06F16/137", "G06F16/90", "G06F16/901", "G06F16/9014",
+    "G06F16/9027", "G06F16/907", "G06F3/0602", "G06F3/061", "G06F3/0614",
+    "G06F3/0619", "G06F3/0646", "G06F3/065", "G06F3/0668", "G06F3/067",
+    "G06N", "G06N7/00", "G06N7/08", "G06F11/1446", "G06F11/1456",
+    "G06F16/18", "G06F16/182", "G06F2201/00", "G06F2201/835", "G06F2201/84",
+]
 
 
 @pytest.fixture
@@ -47,3 +60,22 @@ def test_description_sections(data):
     all_headings = " ".join(s.get("heading", "") for s in data.description_sections)
     assert "TECHNICAL FIELD" in all_headings or "TECHNICAL FIELD" in joined
     assert "BACKGROUND" in all_headings or "BACKGROUND" in joined
+
+
+def test_cpc_codes_from_fixture(data):
+    assert data.cpc_codes == EXPECTED_CPC_CODES
+
+
+def test_ipc_codes_empty_for_fixture(data):
+    # The fixture only carries CPC classifications; no IPC leaves (IsCPC absent)
+    # are present, so ipc_codes is expected to be empty.
+    assert data.ipc_codes == []
+
+
+def test_blocked_page_raises_patent_not_found():
+    html = (
+        '<html><head><meta charset="utf-8"></head>'
+        "<body>captcha</body></html>"
+    )
+    with pytest.raises(PatentNotFound):
+        GpParser("US10656857B2").parse(html)
