@@ -85,6 +85,32 @@ def test_description_paragraphs_preserve_numbers(data):
     assert "0027" in nums            # last description paragraph (p-0028)
 
 
+def test_description_paragraphs_bundled_in_li_preserve_numbers():
+    """A1-application layout (paragraphs wrapped in <li><para-num/>...<div
+    class=description-line>) must still preserve the num attribute."""
+    html = (
+        '<html><head><meta charset="utf-8"></head><body>'
+        '<meta name="DC.title" content="T"><section itemprop="abstract">'
+        '<div itemprop="content">x</div></section>'
+        '<section itemprop="description"><div itemprop="content">'
+        '<div class="description">'
+        "<heading>BACKGROUND</heading>"
+        "<li><para-num num=\"[0002]\"></para-num>"
+        '<div class="description-line" id="p-0003" num="0002">Scalability is valuable.</div></li>'
+        "<li><para-num num=\"[0003]\"></para-num>"
+        '<div class="description-line" id="p-0004" num="0003">Scale-out storage grows.</div></li>'
+        '</div></div></section></body></html>'
+    )
+    d = GpParser("US20230118947A1").parse(html)
+    secs = [s for s in d.description_sections if s.get("heading") == "BACKGROUND"]
+    assert secs
+    texts = [it for it in secs[0]["text"] if isinstance(it, dict)]
+    nums = [it["num"] for it in texts]
+    bodies = [it["text"] for it in texts]
+    assert nums == ["0002", "0003"]
+    assert "In storage" not in " ".join(bodies)  # none lost
+
+
 def test_cpc_codes_from_fixture(data):
     assert data.cpc_codes == EXPECTED_CPC_CODES
 

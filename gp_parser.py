@@ -194,6 +194,63 @@ class GpParser:
                 claims.append(text)
         return claims
 
+    def _iter_description_blocks(self, node, blocks):
+        """Flatten the description container into document-ordered blocks.
+
+        Emits ('para', num, text) for numbered paragraph divs and ('heading',
+        text) for section headings / bundled heading+body. The description can be
+        authored in two different shapes:
+          * B2/granted: <div class="description-paragraph" num="0002">TEXT</div>
+          * A1/application: <li><para-num num="[0002]"/><div class="description-line"
+            num="0002">TEXT</div></li>  (li often nested under <ul>)
+        Both keep the paragraph serial in the paragraph div's `num` attribute, so
+        we descend through wrappers (li/ul/divs) and only emit the leaf content
+        divs and headings, preserving document order between them.
+        """
+        if node is None:
+            return
+        name = getattr(node, "name", None)
+        if name is None:
+            return  # raw text / whitespace: skipped
+
+        # Standalone section heading.
+        if name == "heading":
+            text = node.get_text(" ", strip=True).strip()
+            if text:
+                blocks.append(("heading", text))
+            return
+
+        # Known section heading bundled together with body text, e.g.
+        # <description-of-drawings>BRIEF DESCRIPTION OF THE DRAWINGS The subject...</description-of-drawings>.
+        if name == "description-of-drawings":
+            text = node.get_text(" ", strip=True).strip()
+            if not text:
+                return
+            heading, body = self._split_heading_and_body(text)
+            if heading:
+                blocks.append(("heading", heading))
+                if body:
+                    blocks.append(("para", None, body))
+            else:
+                blocks.append(("para", None, text))
+            return
+
+        # Leaf paragraph div (either layout's content container).
+        if name == "div" and any(
+            c in ("description-paragraph", "description-line")
+            for c in node.get("class") or []
+        ):
+            text = node.get_text(" ", strip=True).strip()
+            if text:
+                num = node.get("num")
+                blocks.append(("para", num, text))
+            return
+
+        # Wrapper element (li, ul, or a bare container div) — recurse into it.
+        if node.get("class") is None or name in ("ul", "li"):
+            for child in node.children:
+                self._iter_description_blocks(child, blocks)
+
     def _extract_description_sections(self) -> list:
         content = self.soup.select_one(
             "section[itemprop=description] > div[itemprop=content]"
@@ -201,28 +258,21 @@ class GpParser:
         if content is None:
             return []
         container = content.select_one(".description") or content
+        blocks = []
+        for child in container.children:
+            self._iter_description_blocks(child, blocks)
+
         sections = []
         current = None
-        for child in container.children:
-            name = getattr(child, "name", None)
-            if name is None:
-                continue  # skip raw text / whitespace
-            text = child.get_text(" ", strip=True).strip()
-            if not text:
-                continue
-            heading, body = self._split_heading_and_body(text)
-            if heading:
+        for kind, *rest in blocks:
+            if kind == "heading":
                 if current is not None and (current["text"] or current["heading"]):
                     sections.append(current)
-                current = {"heading": heading, "text": []}
-                if body:
-                    current["text"].append(body)
+                current = {"heading": rest[0], "text": []}
             else:
+                num, text = rest
                 if current is None:
                     current = {"heading": "", "text": []}
-                # Numbered description paragraphs carry their serial in a `num`
-                # attribute (e.g. 0002); preserve it so renderers can emit [0002].
-                num = child.get("num")
                 current["text"].append({"num": num, "text": text} if num else text)
         if current is not None and (current["text"] or current["heading"]):
             sections.append(current)
