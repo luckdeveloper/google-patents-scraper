@@ -20,6 +20,10 @@ BASE_URL = "https://patents.google.com/patent/{id}/en"
 # 可重试的 HTTP 状态码:限流 / 临时性服务端错误。
 RETRYABLE_STATUSES = {429, 403, 500, 502, 503, 504}
 
+# Google Patents 始终以 UTF-8 输出页面;header 未带 charset 时 requests 默认按
+# ISO-8859-1 解码会把 UTF-8 花引号等误判为乱码,故强制按 UTF-8 解码内容字节。
+PAGE_ENCODING = "utf-8"
+
 # 单个请求的超时秒数。
 DEFAULT_TIMEOUT = 30
 
@@ -63,7 +67,9 @@ class GpFetcher:
                 last_exc = exc
             else:
                 if resp.status_code == 200:
-                    return resp.text
+                    # 用 UTF-8 显式解码,而非 resp.text(其 encoding 可能被误判为
+                    # ISO-8859-1 导致花引号乱码)。
+                    return resp.content.decode(PAGE_ENCODING)
                 if resp.status_code not in RETRYABLE_STATUSES:
                     raise HTTPStatusError(
                         f"HTTP {resp.status_code} for {url}",

@@ -55,6 +55,26 @@ def test_non_retryable_404_raises_http_status():
     assert exc_info.value.status_code == 404
 
 
+def test_fetches_utf8_text_not_mojibake():
+    """Regression: page served as text/html without charset must decode as UTF-8,
+    not requests' default ISO-8859-1 (which mangles U+201C curly quotes into 'â')."""
+    f = GpFetcher(delay=0.0)
+    # UTF-8 bytes of: to move “x” from (real U+201C curly quotes)
+    body = 'to move “x” from'.encode("utf-8")
+    r = requests.Response()
+    r.status_code = 200
+    r._content = body
+    r.url = "http://patents.google.com/patent/X/en"
+    # Simulate Google's header: text/html with NO charset.
+    r.headers["Content-Type"] = "text/html"
+
+    with mock.patch.object(f.session, "get", return_value=r):
+        html = f.fetch("US10656857B2")
+
+    assert "“" in html            # U+201C must survive intact
+    assert "â" not in html        # no mojibake
+
+
 def test_rate_limit_enforces_minimum_delay():
     f = GpFetcher(delay=0.15)
     start = time.monotonic()
