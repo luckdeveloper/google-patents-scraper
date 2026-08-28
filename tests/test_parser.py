@@ -29,6 +29,10 @@ def test_dates(data):
     assert data.publication_date == "2020-05-19"
 
 
+def test_grant_date(data):
+    assert data.grant_date == "2020-05-19"
+
+
 def test_abstract(data):
     assert data.abstract.startswith("A storage system")
 

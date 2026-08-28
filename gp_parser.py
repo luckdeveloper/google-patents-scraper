@@ -37,7 +37,7 @@ class GPData:
     abstract: str = ""
     claims: list = field(default_factory=list)
     description_sections: list = field(default_factory=list)
-    figures: list = field(default_factory=list)
+    figures: list = field(default_factory=list)  # intentionally unfilled: forward-compat / optional per spec
 
 
 class GpParser:
@@ -101,13 +101,25 @@ class GpParser:
         el = self.soup.select_one('meta[itemprop="grantDate"]') or self.soup.select_one(
             '[itemprop="grantDate"]'
         )
-        if el is None:
-            return ""
-        if el.get("datetime"):
-            return el["datetime"].strip()
-        if el.get("content"):
-            return el["content"].strip()
-        return el.get_text(" ", strip=True)
+        if el is not None:
+            if el.get("datetime"):
+                return el["datetime"].strip()
+            if el.get("content"):
+                return el["content"].strip()
+            return el.get_text(" ", strip=True)
+        # fallback: find the "granted" event and read its date
+        for type_el in self.soup.select('[itemprop="type"]'):
+            if type_el.get_text(" ", strip=True).lower() != "granted":
+                continue
+            container = type_el.find_parent("dd") or type_el.parent
+            if container is None:
+                continue
+            time_el = container.select_one('time[itemprop="date"]')
+            if time_el is not None:
+                if time_el.get("datetime"):
+                    return time_el["datetime"].strip()
+                return time_el.get_text(" ", strip=True)
+        return ""
 
     def _extract_from_dl(self, label: str) -> str:
         dl = self.soup.select_one("dl")
@@ -177,8 +189,10 @@ class GpParser:
         up = text.upper()
         if up in _SECTION_HEADINGS:
             return text, ""
-        # unknown ALL-CAPS short first-token heading with remainder as body
-        # (e.g. <description-of-drawings>BRIEF DESCRIPTION OF THE DRAWINGS The su...")
+        # Node bundles a known section heading followed by body text, e.g.
+        # <description-of-drawings>BRIEF DESCRIPTION OF THE DRAWINGS The subject ...</description-of-drawings>.
+        # Only headings in _SECTION_HEADINGS are recognized here; unknown ALL-CAPS
+        # lines are NOT split (they fall through to the body text).
         match = _HEADING_PREFIX_RE.match(text)
         if match and match.group(1) in _SECTION_HEADINGS:
             return match.group(1), match.group(2)
